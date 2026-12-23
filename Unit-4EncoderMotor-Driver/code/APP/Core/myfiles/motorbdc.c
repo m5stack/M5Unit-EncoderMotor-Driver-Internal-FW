@@ -122,7 +122,7 @@ static inline void setMotorOutput(uint8_t port, int16_t output_val)
 
 void SetMotorThrottle(uint8_t port, int8_t throttle)
 {
-    // 检查是否启用软启动
+    // 仅非位置模式使用对应通道的软启停开关
     const uint8_t soft_start_enabled =
         (motor_data.config[port][0] != 0x01) && ((motor_data.soft_start_stop_switch.value >> port) & 0x01);
 

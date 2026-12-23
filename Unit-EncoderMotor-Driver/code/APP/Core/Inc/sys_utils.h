@@ -48,6 +48,7 @@ typedef struct {
     } soft_start_stop_switch;
     uint8_t motor_sleep;
     uint8_t encoder_ab_mode;
+    uint8_t encoder_pullup;  // 0xD3：bit0 为 1 时双相上拉，为 0 时仅中断相上拉；bit1~7 保留
 } motor_data_t;
 
 extern volatile motor_data_t motor_data;

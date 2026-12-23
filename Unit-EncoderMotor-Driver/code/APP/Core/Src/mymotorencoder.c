@@ -86,7 +86,8 @@ void InterruptMotorEncoder(void)
     volatile uint32_t gpiob_buf = GPIOB->IDR;
 
     if (!motor_data.encoder_ab_mode) {
-        if (__HAL_GPIO_EXTI_GET_IT(MCU_ENC_M1A_Pin) != RESET)  // M1, PA0+PA1
+        if (__HAL_GPIO_EXTI_GET_IT(MCU_ENC_M1A_Pin) !=
+            RESET)  // M1: interrupt on PA0 (A), sample PA1 (B) for direction.
         {
             if ((gpioa_buf & MCU_ENC_M1B_Pin) ^ ((gpioa_buf & MCU_ENC_M1A_Pin) << 1)) {
                 encoder_raw[0].encoder_raw.value += 1;
@@ -100,7 +101,8 @@ void InterruptMotorEncoder(void)
             __HAL_GPIO_EXTI_CLEAR_IT(MCU_ENC_M1B_Pin);
         }
     } else {
-        if (__HAL_GPIO_EXTI_GET_IT(MCU_ENC_M1B_Pin) != RESET)  // M1, PA1
+        if (__HAL_GPIO_EXTI_GET_IT(MCU_ENC_M1B_Pin) !=
+            RESET)  // M1: interrupt on PA1 (B), sample PA0 (A) for direction.
         {
             if ((gpioa_buf & MCU_ENC_M1A_Pin) ^ ((gpioa_buf & MCU_ENC_M1B_Pin) >> 1)) {
                 encoder_raw[0].encoder_raw.value += 1;

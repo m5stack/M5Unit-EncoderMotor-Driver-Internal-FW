@@ -1,8 +1,8 @@
 /**
  ******************************************************************************
- * File Name          : encoder.c
- * Description        : This file provides code for the configuration
- *                      of all used GPIO pins.
+ * File Name          : ws2812.c
+ * Description        : Encode RGB LED colors as GRB pulses
+ *                      and transmit them with TIM3 PWM and DMA.
  ******************************************************************************
  * @attention
  *
@@ -80,8 +80,9 @@ void ws2812_show(void)
     uint8_t i, j;
 
     for (i = 0; i < PIXEL_MAX; i++) {
-        for (j = 0; j < 8; j++) {                                                   // G->R->B
-            frame.data[24 * i + j]      = (gled[i] & (0x80 >> j)) ? BIT_1 : BIT_0;  // 将高低位扩展到16bit
+        for (j = 0; j < 8; j++) {  // G->R->B
+            frame.data[24 * i + j] =
+                (gled[i] & (0x80 >> j)) ? BIT_1 : BIT_0;  // 每个数据位对应一个 PWM 比较值，先发最高位
             frame.data[24 * i + j + 8]  = (rled[i] & (0x80 >> j)) ? BIT_1 : BIT_0;
             frame.data[24 * i + j + 16] = (bled[i] & (0x80 >> j)) ? BIT_1 : BIT_0;
         }

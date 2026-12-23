@@ -1,8 +1,8 @@
 /**
  ******************************************************************************
- * File Name          : I2C.h
- * Description        : This file provides code for the configuration
- *                      of the I2C instances.
+ * File Name          : i2c_ex.h
+ * Description        : I2C2 slave interrupt control, addressing
+ *                      and response buffer interfaces.
  ******************************************************************************
  * @attention
  *
@@ -51,7 +51,7 @@ void set_i2c_slave_address(uint8_t addr);
 #ifdef __cplusplus
 }
 #endif
-#endif /*__ i2c_H */
+#endif /* __i2c_ex_H */
 
 // #ifndef __i2c_ex_H
 // #define __i2c_ex_H
@@ -74,6 +74,6 @@ void set_i2c_slave_address(uint8_t addr);
 // #ifdef __cplusplus
 // }
 // #endif
-// #endif /*__ i2c_H */
+// #endif /* __i2c_ex_H */
 
 /************************ (C) COPYRIGHT STMicroelectronics *****END OF FILE****/

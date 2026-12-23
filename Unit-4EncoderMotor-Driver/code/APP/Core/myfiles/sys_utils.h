@@ -70,6 +70,7 @@ typedef struct {
         uint8_t value;  // 整体访问接口
     } nsleep;
     uint8_t encoder_ab_mode;
+    uint8_t encoder_pullup;  // 0xD2：bit0~3 对应 M1~M4；1=双相上拉，0=仅中断相上拉，高四位保留
 } motor_data_t;
 
 extern volatile motor_data_t motor_data;

@@ -1,8 +1,8 @@
 /**
  ******************************************************************************
- * File Name          : gpio.h
- * Description        : This file contains all the functions prototypes for
- *                      the gpio
+ * File Name          : ws2812.h
+ * Description        : RGB LED data types, timing constants
+ *                      and LED control functions.
  ******************************************************************************
  * @attention
  *
@@ -71,7 +71,7 @@ extern volatile rgb_data_t rgb_data;
 #ifdef __cplusplus
 }
 #endif
-#endif /*__ pinoutConfig_H */
+#endif /* __ws2812_H__ */
 
 /**
  * @}
