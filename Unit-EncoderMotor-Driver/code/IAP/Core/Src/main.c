@@ -30,11 +30,11 @@
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
 typedef enum {
-    NOEVENT                  = 0,  // not enevt happen
-    EVENT_OPCOD_NOTYET_READ  = 1,  // operation code not been read
-    EVENT_OPCOD_READ         = 2,  // operation code has been readed
-    EVENT_OPCOD_SEND         = 3,  // Feedback the status of MCU
-    EVENT_OPCOD_BUSY_RECEIVE = 4   // I2C is in Busy of receive status
+    NOEVENT                  = 0,  // No pending I2C transaction
+    EVENT_OPCOD_NOTYET_READ  = 1,  // Received command awaiting processing
+    EVENT_OPCOD_READ         = 2,  // Command already processed
+    EVENT_OPCOD_SEND         = 3,  // Slave transmit state (TXIS returns a fixed byte, not Flash status)
+    EVENT_OPCOD_BUSY_RECEIVE = 4   // Receiving a command from the I2C master
     // EVENT_OPCOD_BUSY_SEND =5 //i2C is busy of send
 } EventStatus;
 /* USER CODE END PTD */
@@ -42,12 +42,12 @@ typedef enum {
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 typedef void (*pFunction)(void);
-/*this address is define */
+/* APP region: 0x08002800 through 0x0800F7FF, including the final CRC32. */
 #define APPLICATION_ADDRESS 0x08002800
 #define FW_LENGTH           (((uint32_t)0xF800) - ((uint32_t)0x2800))
 #define FW_CRC_ADDR         (((uint32_t)0x0800F800) - ((uint32_t)4))
 
-/* Error codes used to make the red led blinking */
+/* Flash, I2C and clock error codes */
 #define ERROR_ERASE              0x01
 #define ERROR_PROG               0x02
 #define ERROR_HALF_PROG          0x04
@@ -171,9 +171,9 @@ static uint32_t GetPage(uint32_t Addr)
 }
 
 /**
- * Brief   This function handles I2C2 interrupt request.
- * Param   None
- * Retval  I2C2 always as slave of i2c conmunication
+ * @brief  Handle I2C2 slave events for the bootloader.
+ * @param  None
+ * @retval None
  */
 void I2C2_IRQHandler(void)
 {
@@ -185,13 +185,13 @@ void I2C2_IRQHandler(void)
 
         if ((I2C2->ISR & I2C_ISR_DIR) == I2C_ISR_DIR) /* Check if transfer direction is read (slave transmitter) */
         {
-            I2C2->CR1 |= I2C_CR1_TXIE;    /* Set transmit IT /status*/
-            i2c_event = EVENT_OPCOD_SEND; /* Set I2C  entor transmit mode*/
+            I2C2->CR1 |= I2C_CR1_TXIE;    /* Enable the TX interrupt.*/
+            i2c_event = EVENT_OPCOD_SEND; /* Enter slave transmit mode.*/
 
         } else /*Write operation, slave receive status*/
         {
-            I2C2->CR1 |= I2C_CR1_RXIE;            /* Set receive IT /status*/
-            i2c_event = EVENT_OPCOD_BUSY_RECEIVE; /* Set I2C  entor receive mode*/
+            I2C2->CR1 |= I2C_CR1_RXIE;            /* Enable the RX interrupt.*/
+            i2c_event = EVENT_OPCOD_BUSY_RECEIVE; /* Enter slave receive mode.*/
         }
 
         LL_I2C_EnableIT_ERR(I2C2);    // Enable ERR interrupt
@@ -199,14 +199,14 @@ void I2C2_IRQHandler(void)
 
     } else if ((I2C_InterruptStatus & I2C_ISR_TXIS) == I2C_ISR_TXIS) {
         LL_I2C_TransmitData8(I2C2, 1);
-        // add some application code in this place
+        // The fixed reply is not a page-programming acknowledgement.
     }
     /*check RXDR is not empty*/
     else if ((I2C_InterruptStatus & I2C_ISR_RXNE) == I2C_ISR_RXNE) {
         if (I2C_Receive_Counter >= I2C_MAX_NUMS) {
             I2C_Receive_Counter = 0;
         }
-        // I2C_ISR_RXNE add you code in this place Tomas Li add
+        // Store the received byte in the command buffer.
         Receive_Buffer[I2C_Receive_Counter] = I2C2->RXDR;
         I2C_Receive_Counter++;
         i2c_event = EVENT_OPCOD_BUSY_RECEIVE;  // slave is busy for receive data
@@ -225,12 +225,12 @@ void I2C2_IRQHandler(void)
                 I2C_Receive_Counter = 0;
                 i2c_event           = EVENT_OPCOD_NOTYET_READ;
 
-                I2C2->CR1 &= ~(I2C_CR1_STOPIE);  // Disable all interrupt.except Error interrupt
+                I2C2->CR1 &= ~(I2C_CR1_STOPIE);  // Disable only the STOP interrupt.
                 I2C2->CR2 |= I2C_CR2_NACK;       // set feedback Nack in next event
                 I2C2->CR1 |= I2C_CR1_ADDRIE;
                 break;
             case EVENT_OPCOD_SEND:                                              // slave send stop
-                I2C2->ICR |= I2C_ICR_STOPCF | I2C_ICR_NACKCF | I2C_ICR_BERRCF;  // clear the STOP interrupt Flag
+                I2C2->ICR |= I2C_ICR_STOPCF | I2C_ICR_NACKCF | I2C_ICR_BERRCF;  // Clear STOP, NACK and bus error flags.
                 I2C2->CR1 |= I2C_CR1_ADDRIE;
                 i2c_event = NOEVENT;
 
@@ -273,7 +273,7 @@ uint8_t Reset_AllPeriph(void)
     EXTI->EXTICR[1] = 0;
     EXTI->EXTICR[2] = 0;
     EXTI->EXTICR[3] = 0;
-    /* Set CFGR2 register to reset value: clear SRAM parity error flag */
+    /* Clear the SRAM parity error flag in CFGR2 */
     SYSCFG->CFGR2 |= (uint32_t)SYSCFG_CFGR2_SRAM_PE;
     // set clock to default
     status = HAL_RCC_DeInit();
@@ -292,7 +292,7 @@ void Jump_APP(void)
     uint32_t jump_app_timeout = 0;
 
     if (compute_fw_crc32()) {
-        /*check the application address context whether avilible*/
+        /*Check that the initial APP stack pointer appears to point into SRAM.*/
         if (((*(__IO uint32_t *)APPLICATION_ADDRESS) & 0x2FFE0000) == 0x20000000) {
             while (Reset_AllPeriph() != HAL_OK) {
                 jump_app_timeout++;
@@ -320,7 +320,7 @@ void Write_Code(void)
     uint32_t Add_Flash, end_add_flash;
     uint64_t Data       = 0;
     uint16_t Data_index = 8;
-    uint32_t PageError  = 0;  // 设置PageError,如果出现错误这个变量会被设置为出错的FLASH地址
+    uint32_t PageError  = 0;  // 擦除失败时，HAL 返回出错页的页号（不是地址）
     FLASH_EraseInitTypeDef My_Flash;
     uint32_t PageNum     = 0;
     uint32_t opt_timeout = 0;
@@ -328,7 +328,7 @@ void Write_Code(void)
     Add_Flash     = Receive_Buffer[1] << 24 | Receive_Buffer[2] << 16 | Receive_Buffer[3] << 8 | Receive_Buffer[4] << 0;
     end_add_flash = Add_Flash + 2048;
 
-    // return if address illegal
+    // Reject addresses below the APP start.
     if (Add_Flash < APPLICATION_ADDRESS) {
         return;
     }
@@ -355,8 +355,7 @@ void Write_Code(void)
 
         My_Flash.TypeErase = FLASH_TYPEERASE_PAGES;  // 标明Flash执行页面只做擦除操作
         My_Flash.Page      = PageNum;
-        My_Flash.NbPages =
-            1;  // 说明要擦除的页数，此参数必须是Min_Data = 1和Max_Data =(�????大页�????-初始页的�????)之间的�??
+        My_Flash.NbPages   = 1;  // 每次擦除一个 2048 字节的 Flash 页；主机需发送完整页数据
 
         opt_timeout = 0;
     step_erase:
@@ -404,7 +403,7 @@ void Write_Code(void)
 
 void iap_i2c(void)
 {
-    /*this is a endless loop for process the data from Host side*/
+    /*Process commands received from the I2C master.*/
     while (1) {
         // Tomas_Li_Test();//Just for Test
         if (iwdg_is_enabled()) IWDG->KR = 0xAAAA;  // 喂狗
@@ -431,7 +430,7 @@ void iap_i2c(void)
                     break;
             }
             NVIC_EnableIRQ(I2C2_IRQn);
-            I2C2->CR1 |= I2C_CR1_ADDRIE;  // Open address and Stop interrupt
+            I2C2->CR1 |= I2C_CR1_ADDRIE;  // Enable the address-match interrupt.
             LL_I2C_Enable(I2C2);
             LL_I2C_EnableIT_ADDR(I2C2);
         }
@@ -447,7 +446,7 @@ static uint8_t iwdg_is_enabled(void)
 
     // 检查预分频和重装载值是否非默认值
     if ((IWDG->PR == 0) && (IWDG->RLR == 0xFFF)) {
-        return 0;  // 未配置过IWDG
+        return 0;  // 预分频和重载寄存器仍为复位值
     }
     return 1;
 }
@@ -478,13 +477,13 @@ void iap_gpio_init(void)
     GPIO_InitStruct.Mode  = GPIO_MODE_INPUT;            // Set mode to input
     GPIO_InitStruct.Pull  = GPIO_PULLUP;                // Enable pull-up mode
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
-    HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);  // Initialize GPIOB with the defined settings
+    HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);  // Initialize PA11 and PA12 as inputs with pull-ups.
 }
 
 /* USER CODE END 0 */
 
 /**
- * @brief  The application entry point.
+ * @brief  Bootloader entry point.
  * @retval int
  */
 int main(void)

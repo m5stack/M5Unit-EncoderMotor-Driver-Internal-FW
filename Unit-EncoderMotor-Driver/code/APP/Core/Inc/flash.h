@@ -2,8 +2,8 @@
 /**
  ******************************************************************************
  * @file    flash.h
- * @brief   This file contains all the function prototypes for
- *          the flash.h file
+ * @brief   Flash configuration record layout
+ *          and access functions.
  ******************************************************************************
  * @attention
  *

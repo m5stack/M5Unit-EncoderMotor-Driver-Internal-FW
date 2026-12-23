@@ -49,7 +49,7 @@ void SetMotorPwm(uint8_t port, uint16_t value)
     }
 }
 
-// 声明辅助函数（放在文件顶部）
+// 按输出符号选择方向，将幅值换算为 PWM 比较值
 static inline void setMotorOutput(uint8_t port, int16_t output_val)
 {
     if (output_val > 0) {
@@ -63,7 +63,7 @@ static inline void setMotorOutput(uint8_t port, int16_t output_val)
 
 void SetMotorThrottle(uint8_t port, int8_t throttle)
 {
-    // 检查是否启用软启动
+    // 仅普通模式使用对应通道的软启停开关
     const uint8_t soft_start_enabled =
         (motor_data.config[port][0] == 0x00) && ((motor_data.soft_start_stop_switch.value >> port) & 0x01);
 

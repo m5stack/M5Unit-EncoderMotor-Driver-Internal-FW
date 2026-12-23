@@ -236,6 +236,26 @@ void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 2 */
+static void apply_encoder_pullup_config(void)
+{
+    if (motor_data.encoder_pullup & 0x01) {
+        LL_GPIO_SetPinPull(MCU_ENC_M1A_GPIO_Port, MCU_ENC_M1A_Pin, LL_GPIO_PULL_UP);
+        LL_GPIO_SetPinPull(MCU_ENC_M1B_GPIO_Port, MCU_ENC_M1B_Pin, LL_GPIO_PULL_UP);
+    }
+    if (motor_data.encoder_pullup & 0x02) {
+        LL_GPIO_SetPinPull(MCU_ENC_M2A_GPIO_Port, MCU_ENC_M2A_Pin, LL_GPIO_PULL_UP);
+        LL_GPIO_SetPinPull(MCU_ENC_M2B_GPIO_Port, MCU_ENC_M2B_Pin, LL_GPIO_PULL_UP);
+    }
+    if (motor_data.encoder_pullup & 0x04) {
+        LL_GPIO_SetPinPull(MCU_ENC_M3A_GPIO_Port, MCU_ENC_M3A_Pin, LL_GPIO_PULL_UP);
+        LL_GPIO_SetPinPull(MCU_ENC_M3B_GPIO_Port, MCU_ENC_M3B_Pin, LL_GPIO_PULL_UP);
+    }
+    if (motor_data.encoder_pullup & 0x08) {
+        LL_GPIO_SetPinPull(MCU_ENC_M4A_GPIO_Port, MCU_ENC_M4A_Pin, LL_GPIO_PULL_UP);
+        LL_GPIO_SetPinPull(MCU_ENC_M4B_GPIO_Port, MCU_ENC_M4B_Pin, LL_GPIO_PULL_UP);
+    }
+}
+
 void user_gpio_init(void)
 {
     LL_EXTI_InitTypeDef EXTI_InitStruct = {0};
@@ -442,6 +462,7 @@ void user_gpio_init(void)
         GPIO_InitStruct.Pull = LL_GPIO_PULL_NO;
         LL_GPIO_Init(MCU_ENC_M4A_GPIO_Port, &GPIO_InitStruct);
     }
+    apply_encoder_pullup_config();
     /**/
     GPIO_InitStruct.Pin        = RGB_Pin;
     GPIO_InitStruct.Mode       = LL_GPIO_MODE_OUTPUT;

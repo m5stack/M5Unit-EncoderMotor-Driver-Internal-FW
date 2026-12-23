@@ -174,7 +174,7 @@ static void Prepare_I2C_Read_Response(uint8_t reg)
         i2c2_set_send_data((uint8_t *)&i2c_handle_tx_buf[reg - I2C_TX_ADC_INA_RAW_VALUE_ADDR],
                            I2C_TX_ADC_INA_RAW_MAX_ADDR - reg + 1);
     } else if ((reg >= I2C_TX_ADC_VM_VALUE_ADDR) && (reg <= I2C_TX_ADC_VM_MAX_ADDR)) {
-        memcpy(&i2c_handle_tx_buf[0], (uint8_t *)&adc_data.uiAdcValueBuf[1], 2);
+        memcpy(&i2c_handle_tx_buf[0], (uint8_t *)&adc_data.uiAdcValueBuf[ADC_VM_CHANNEL_INDEX], 2);
         memcpy(&i2c_handle_tx_buf[I2C_TX_MV_VM_VALUE_ADDR - I2C_TX_ADC_VM_VALUE_ADDR],
                (uint8_t *)&adc_data.voltage_vm_mv, 2);
         i2c2_set_send_data((uint8_t *)&i2c_handle_tx_buf[reg - I2C_TX_ADC_VM_VALUE_ADDR],
@@ -184,6 +184,9 @@ static void Prepare_I2C_Read_Response(uint8_t reg)
         i2c2_set_send_data((uint8_t *)&i2c_handle_tx_buf[0], 1);
     } else if (reg == I2C_RX_SOFT_START_AND_STOP) {
         i2c_handle_tx_buf[0] = motor_data.soft_start_stop_switch.value;
+        i2c2_set_send_data((uint8_t *)&i2c_handle_tx_buf[0], 1);
+    } else if (reg == I2C_RX_ENCODER_PULLUP) {
+        i2c_handle_tx_buf[0] = motor_data.encoder_pullup;
         i2c2_set_send_data((uint8_t *)&i2c_handle_tx_buf[0], 1);
     } else if ((reg >= I2C_TX_UID_VALUE_ADDR) && (reg <= I2C_TX_UID_VALUE_MAX_ADDR)) {
         uint8_t uid_offset = reg - I2C_TX_UID_VALUE_ADDR;
@@ -240,7 +243,7 @@ void Slave_Complete_Callback(uint8_t *rx_data, uint16_t len)
                 }
             }
 
-            // 处理电机周期控制 (0x20-0x23)
+            // 处理 M1~M4 油门值（0x20~0x23）
             if ((rx_data[0] >= I2C_RX_MOTOR_THROTTLE_BASE) && (rx_data[0] <= (I2C_RX_MOTOR_THROTTLE_BASE + 3))) {
                 uint8_t motor_id = rx_data[0] - I2C_RX_MOTOR_THROTTLE_BASE;   // 0,1,2,3
                 if (rx_mark[rx_data[0] - I2C_RX_MOTOR_THROTTLE_BASE] == 1) {  // Get Specific motor id and data
@@ -285,25 +288,25 @@ void Slave_Complete_Callback(uint8_t *rx_data, uint16_t len)
                 uint8_t config_index = 0;
                 uint8_t motor_id     = 4;
 
-                // 配置电机0 0x50_0x5C
+                // M1 配置（通道 0，0x50~0x5C）
                 if ((rx_data[0] >= I2C_RX_MOTOR1_CONFIG_ADDR) &&
                     (rx_data[0] < I2C_RX_MOTOR1_CONFIG_ADDR + I2C_RX_MOTOR_CONFIG_COUNT)) {
                     config_index = rx_data[0] - I2C_RX_MOTOR1_CONFIG_ADDR;
                     motor_id     = 0;
                 }
-                // 配置电机1 0x60_0x6C
+                // M2 配置（通道 1，0x60~0x6C）
                 else if ((rx_data[0] >= I2C_RX_MOTOR2_CONFIG_ADDR) &&
                          (rx_data[0] < I2C_RX_MOTOR2_CONFIG_ADDR + I2C_RX_MOTOR_CONFIG_COUNT)) {
                     config_index = rx_data[0] - I2C_RX_MOTOR2_CONFIG_ADDR;
                     motor_id     = 1;
                 }
-                // 配置电机2 0x70_0x7C
+                // M3 配置（通道 2，0x70~0x7C）
                 else if ((rx_data[0] >= I2C_RX_MOTOR3_CONFIG_ADDR) &&
                          (rx_data[0] < I2C_RX_MOTOR3_CONFIG_ADDR + I2C_RX_MOTOR_CONFIG_COUNT)) {
                     config_index = rx_data[0] - I2C_RX_MOTOR3_CONFIG_ADDR;
                     motor_id     = 2;
                 }
-                // 配置电机3 0x80_0x8C
+                // M4 配置（通道 3，0x80~0x8C）
                 else if ((rx_data[0] >= I2C_RX_MOTOR4_CONFIG_ADDR) &&
                          (rx_data[0] < I2C_RX_MOTOR4_CONFIG_ADDR + I2C_RX_MOTOR_CONFIG_COUNT)) {
                     config_index = rx_data[0] - I2C_RX_MOTOR4_CONFIG_ADDR;
@@ -328,7 +331,7 @@ void Slave_Complete_Callback(uint8_t *rx_data, uint16_t len)
             }
         }
         // System Setting
-        // 设置A/B编码器模式(0xD0) 和 软启动开关
+        // 设置编码器 AB/BA 模式、软启动开关及编码器输入上拉
         else if ((rx_data[0] >= I2C_RX_SYSTEM_SETTINGS_BASE) && (rx_data[0] <= I2C_RX_SYSTEM_SETTINGS_LIMIT)) {
             for (int i = 0; i < len - 1; i++) {
                 uint16_t rx_index = rx_data[0] - I2C_RX_SYSTEM_SETTINGS_BASE + i;  // Get Control Register Index
@@ -353,8 +356,16 @@ void Slave_Complete_Callback(uint8_t *rx_data, uint16_t len)
                     g_events.flash_config_update = 1;
                 }
             }
+            if (rx_mark[I2C_RX_ENCODER_PULLUP - I2C_RX_SYSTEM_SETTINGS_BASE] == 1) {
+                uint8_t encoder_pullup = rx_buf[I2C_RX_ENCODER_PULLUP - I2C_RX_SYSTEM_SETTINGS_BASE] & 0x0F;
+                if (motor_data.encoder_pullup != encoder_pullup) {
+                    motor_data.encoder_pullup      = encoder_pullup;
+                    g_events.encoder_abmode_update = 1;
+                    g_events.flash_config_update   = 1;
+                }
+            }
         }
-        // set rgb color and brightness(0xC0-0xC4)
+        // 0xC0~0xC2：蓝、绿、红；0xC3 保留；0xC4：亮度
         else if ((rx_data[0] >= I2C_RX_RGB_SETTINGS_BASE) && (rx_data[0] <= I2C_RX_RGB_SETTINGS_LIMIT)) {
             for (int i = 0; i < len - 1; i++) {
                 uint16_t rx_index = rx_data[0] - I2C_RX_RGB_SETTINGS_BASE + i;

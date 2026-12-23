@@ -2,8 +2,8 @@
 /**
  ******************************************************************************
  * @file    flash.c
- * @brief   This file provides code for the configuration
- *          of the flash instances.
+ * @brief   Store and read the packed device configuration
+ *          in the last Flash page.
  ******************************************************************************
  * @attention
  *
@@ -45,10 +45,10 @@ static HAL_StatusTypeDef flash_recover_lock(void);
     } while (0)
 /*******************************************************************************
  * Function Name  : doseFlashHasPackedMessage
- * Description    : Does flash has packed messages
+ * Description    : Check the record marker and nonzero payload length.
  * Input          : None
  * Output         :
- * Return         : ture/false
+ * Return         : true if both header checks pass, false otherwise
  *******************************************************************************/
 bool doseFlashHasPackedMessage(void)
 {
@@ -71,10 +71,10 @@ bool doseFlashHasPackedMessage(void)
 }
 /*******************************************************************************
  * Function Name  : getValuablePackedMessageLengthofFlash
- * Description    : Get valuable packed message length of flash
+ * Description    : Read the stored payload length in bytes.
  * Input          : None
  * Output         :
- * Return         : valuable length
+ * Return         : Payload length, or zero if the marker is absent.
  *******************************************************************************/
 uint16_t getValuablePackedMessageLengthofFlash(void)
 {
@@ -92,10 +92,10 @@ uint16_t getValuablePackedMessageLengthofFlash(void)
 }
 /*******************************************************************************
  * Function Name  : readPackedMessageFromFlash
- * Description    : Read packed message form flash
- * Input          : buff:point to first location of received buffer.length:Maxmum length of reception
+ * Description    : Copy the stored payload from Flash.
+ * Input          : buff: destination buffer; length: buffer capacity in bytes
  * Output         :
- * Return         : reception length
+ * Return         : Bytes copied, or zero if the record is absent.
  *******************************************************************************/
 uint16_t readPackedMessageFromFlash(uint8_t *buff, uint16_t length)
 {
@@ -115,9 +115,9 @@ uint16_t readPackedMessageFromFlash(uint8_t *buff, uint16_t length)
     return MIN(getLength, length);
 }
 /*******************************************************************************
- * Function Name  : Flash_eeprom_WriteWithPacked
- * Description    : Write a group of datas to flash.
- * Input          : buff:pointer of first data, length: write length
+ * Function Name  : writeMessageToFlash
+ * Description    : Write and verify the payload at offset 8 of the configuration page.
+ * Input          : buff: source data; length: payload size in bytes
  * Output         :
  * Return         : true/false
  *******************************************************************************/
@@ -174,7 +174,7 @@ bool writeMessageToFlash(uint8_t *buff, uint16_t length)
         return false;
     }
 
-    /*Write datas*/
+    /* Write the payload in 64-bit doublewords. */
     for (i = 0; i < length / 8; i++) {
         temp = buff[8 * i] | (uint64_t)buff[8 * i + 1] << 8 | (uint64_t)buff[8 * i + 2] << 16 |
                (uint64_t)buff[8 * i + 3] << 24 | (uint64_t)buff[8 * i + 4] << 32 | (uint64_t)buff[8 * i + 5] << 40 |
@@ -236,8 +236,9 @@ void init_flash_data(void)
         flash_data[0] = i2c_address[0];
         flash_data[1] = motor_data.encoder_ab_mode;
         flash_data[2] = motor_data.soft_start_stop_switch.value;
+        flash_data[3] = motor_data.encoder_pullup;
 
-        // flash 写入失败，flash错误位置1
+        // 写入默认配置的重试次数耗尽时置位 flash_err
         while (!writeMessageToFlash(flash_data, FLASH_DATA_SIZE)) {
             flash_write_timeout++;
             if (flash_write_timeout > 20) {
@@ -249,6 +250,7 @@ void init_flash_data(void)
         i2c_address[0]                          = flash_data[0];
         motor_data.encoder_ab_mode              = flash_data[1];
         motor_data.soft_start_stop_switch.value = flash_data[2];
+        motor_data.encoder_pullup               = flash_data[3] & 0x01;
     }
 }
 
@@ -261,7 +263,8 @@ uint8_t flash_data_write_back(void)
         flash_data[0] = i2c_address[0];
         flash_data[1] = motor_data.encoder_ab_mode;
         flash_data[2] = motor_data.soft_start_stop_switch.value;
-        // flash写入失败，返回0，flash错误置1
+        flash_data[3] = motor_data.encoder_pullup;
+        // 写入重试次数耗尽时置位 flash_err 并返回 0
         while (!writeMessageToFlash(flash_data, FLASH_DATA_SIZE)) {
             flash_write_timeout++;
             if (flash_write_timeout > 20) {

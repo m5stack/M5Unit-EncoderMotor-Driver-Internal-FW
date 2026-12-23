@@ -43,8 +43,8 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define ADC_CH_INA        0  // 根据你的通道顺序修改
-#define ADC_CH_REF        3  // 根据你的通道顺序修改
+#define ADC_CH_INA        0  // INA 输出：ADC1_IN7，DMA 序列第 1 项
+#define ADC_CH_REF        3  // INA 参考：ADC1_IN11，DMA 序列第 4 项；不是 VREFINT
 #define ADC_CALIB_SAMPLES 100
 
 /* USER CODE END PD */
@@ -204,6 +204,15 @@ static uint8_t handle_i2c_write(uint8_t reg, uint8_t value)
                     LL_GPIO_ResetOutputPin(DRV_NSLEEP_GPIO_Port, DRV_NSLEEP_Pin);
                 }
                 break;
+            case I2C_RX_ENCODER_PULLUP: {
+                uint8_t encoder_pullup = value & 0x01;
+                if (motor_data.encoder_pullup != encoder_pullup) {
+                    motor_data.encoder_pullup      = encoder_pullup;
+                    g_events.flash_config_update   = 1;
+                    g_events.encoder_abmode_update = 1;
+                }
+                break;
+            }
             default:
                 break;
         }
@@ -250,6 +259,7 @@ static void handle_i2c_read(uint8_t reg)
         i2c_handle_tx_buf[0] = motor_data.encoder_ab_mode;
         i2c_handle_tx_buf[1] = motor_data.soft_start_stop_switch.value;
         i2c_handle_tx_buf[2] = motor_data.motor_sleep;
+        i2c_handle_tx_buf[3] = motor_data.encoder_pullup;
         i2c2_set_send_data(&i2c_handle_tx_buf[reg - I2C_RX_SYSTEM_SETTINGS_BASE],
                            I2C_RX_SYSTEM_SETTINGS_LIMIT - reg + 1);
     } else if ((reg >= I2C_RX_RGB_SETTINGS_BASE) && (reg <= I2C_RX_RGB_SETTINGS_LIMIT)) {

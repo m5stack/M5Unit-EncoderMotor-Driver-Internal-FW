@@ -202,7 +202,7 @@ uint16_t moving_average(uint16_t new_val, uint16_t *buf, uint8_t *idx)
     return sum / FILTER_WINDOW;
 }
 
-// 复合滤波函数
+// 更新滑动窗口并返回中值
 uint16_t median_filter(uint16_t new_val, uint16_t *buffer, uint8_t *idx)
 {
     static uint8_t is_buffer_filled = 0;
@@ -217,7 +217,7 @@ uint16_t median_filter(uint16_t new_val, uint16_t *buffer, uint8_t *idx)
     // 检查缓冲区是否填满
     if (!is_buffer_filled && current_idx == 0) is_buffer_filled = 1;
 
-    // 高效插入排序（利用缓冲区部分有序特性）
+    // 对窗口副本做插入排序，保留环形缓冲区的采样顺序
     uint16_t sorted_buf[MEDIAN_WINDOW];
     memcpy(sorted_buf, buffer, sizeof(sorted_buf));
 

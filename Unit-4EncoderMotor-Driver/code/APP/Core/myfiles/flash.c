@@ -2,8 +2,8 @@
 /**
  ******************************************************************************
  * @file    flash.c
- * @brief   This file provides code for the configuration
- *          of the flash instances.
+ * @brief   Store and read the packed device configuration
+ *          in the last Flash page.
  ******************************************************************************
  * @attention
  *
@@ -46,10 +46,10 @@ static HAL_StatusTypeDef flash_recover_lock(void);
 
 /*******************************************************************************
  * Function Name  : doseFlashHasPackedMessage
- * Description    : Does flash has packed messages
+ * Description    : Check the record marker and nonzero payload length.
  * Input          : None
  * Output         :
- * Return         : ture/false
+ * Return         : true if both header checks pass, false otherwise
  *******************************************************************************/
 bool doseFlashHasPackedMessage(void)
 {
@@ -72,10 +72,10 @@ bool doseFlashHasPackedMessage(void)
 }
 /*******************************************************************************
  * Function Name  : getValuablePackedMessageLengthofFlash
- * Description    : Get valuable packed message length of flash
+ * Description    : Read the stored payload length in bytes.
  * Input          : None
  * Output         :
- * Return         : valuable length
+ * Return         : Payload length, or zero if the marker is absent.
  *******************************************************************************/
 uint16_t getValuablePackedMessageLengthofFlash(void)
 {
@@ -93,10 +93,10 @@ uint16_t getValuablePackedMessageLengthofFlash(void)
 }
 /*******************************************************************************
  * Function Name  : readPackedMessageFromFlash
- * Description    : Read packed message form flash
- * Input          : buff:point to first location of received buffer.length:Maxmum length of reception
+ * Description    : Copy the stored payload from Flash.
+ * Input          : buff: destination buffer; length: buffer capacity in bytes
  * Output         :
- * Return         : reception length
+ * Return         : Bytes copied, or zero if the record is absent.
  *******************************************************************************/
 uint16_t readPackedMessageFromFlash(uint8_t *buff, uint16_t length)
 {
@@ -130,9 +130,9 @@ bool isItOddNumber(uint16_t number)
     return false;
 }
 /*******************************************************************************
- * Function Name  : Flash_eeprom_WriteWithPacked
- * Description    : Write a group of datas to flash.
- * Input          : buff:pointer of first data, length: write length
+ * Function Name  : writeMessageToFlash
+ * Description    : Write and verify the payload at offset 4 of the configuration page.
+ * Input          : buff: source data; length: payload size in bytes
  * Output         :
  * Return         : true/false
  *******************************************************************************/
@@ -151,20 +151,20 @@ bool writeMessageToFlash(uint8_t *buff, uint16_t length)
 
     My_Flash.TypeErase   = FLASH_TYPEERASE_PAGES;             // 标明Flash执行页面只做擦除操作
     My_Flash.PageAddress = STM32F0xx_FLASH_PAGE63_STARTADDR;  // 声明要擦除的地址
-    My_Flash.NbPages = 1;  // 说明要擦除的页数，此参数必须是Min_Data = 1和Max_Data =(最大页数-初始页的值)之间的值
+    My_Flash.NbPages     = 1;  // 只擦除存放配置的第 63 页（页号从 0 开始）
 
     uint32_t PageError = 0;  // 设置PageError,如果出现错误这个变量会被设置为出错的FLASH地址
     HAL_FLASHEx_Erase(&My_Flash, &PageError);  // 调用擦除函数擦除
 
     // 对Flash进行烧写，FLASH_TYPEPROGRAM_HALFWORD
-    // 声明操作的Flash地址的16位的，此外还有32位跟64位的操作，自行翻查HAL库的定义即可
+    // 按 16 位半字编程，配置数据从页内偏移 4 开始。
 
     /*Write head*/
     HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, STM32F0xx_FLASH_PAGE63_STARTADDR, EEPPROM_PACKAGEHEAD);
     /*Write length*/
     HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, STM32F0xx_FLASH_PAGE63_STARTADDR + 2, length);
 
-    /*Write datas*/
+    /* Write the payload in 16-bit halfwords. */
     for (i = 0; i < length / 2; i++) {
         temp = buff[2 * i] | (uint16_t)buff[2 * i + 1] << 8;
         HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, STM32F0xx_FLASH_PAGE63_STARTADDR + 4 + 2 * i, temp);
@@ -197,8 +197,9 @@ void init_flash_data(void)
         flash_data[0] = i2c_address[0];
         flash_data[1] = motor_data.encoder_ab_mode;
         flash_data[2] = motor_data.soft_start_stop_switch.value;
+        flash_data[3] = motor_data.encoder_pullup;
 
-        // flash 写入失败，flash错误位置1
+        // 写入默认配置的重试次数耗尽时置位 flash_err
         while (!writeMessageToFlash(flash_data, FLASH_DATA_SIZE)) {
             flash_write_timeout++;
             if (flash_write_timeout > 20) {
@@ -210,6 +211,7 @@ void init_flash_data(void)
         i2c_address[0]                          = flash_data[0];
         motor_data.encoder_ab_mode              = flash_data[1];
         motor_data.soft_start_stop_switch.value = flash_data[2];
+        motor_data.encoder_pullup               = flash_data[3] & 0x0F;
     }
 }
 
@@ -222,7 +224,8 @@ uint8_t flash_data_write_back(void)
         flash_data[0] = i2c_address[0];
         flash_data[1] = motor_data.encoder_ab_mode;
         flash_data[2] = motor_data.soft_start_stop_switch.value;
-        // flash写入失败，返回0，flash错误置1
+        flash_data[3] = motor_data.encoder_pullup;
+        // 写入重试次数耗尽时置位 flash_err 并返回 0
         while (!writeMessageToFlash(flash_data, FLASH_DATA_SIZE)) {
             flash_write_timeout++;
             if (flash_write_timeout > 20) {

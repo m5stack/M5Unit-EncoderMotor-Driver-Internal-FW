@@ -76,7 +76,7 @@ uint8_t max(uint8_t num1, uint8_t num2)
 /**
  * @brief 应用亮度到颜色值
  * @param color: 原始颜色值
- * @param brightness: 亮度 0-100
+ * @param brightness: 亮度 0~255，255 保持原始颜色分量
  * @return: 调整亮度后的颜色值
  */
 uint8_t apply_brightness(uint8_t color, uint8_t brightness)
@@ -87,8 +87,8 @@ uint8_t apply_brightness(uint8_t color, uint8_t brightness)
 /**
  * @brief 设置单个LED的颜色和亮度
  * @param num: LED编号
- * @param color: 颜色值 (RGB格式)
- * @param brightness: 亮度 0-100
+ * @param color: 颜色值（0xRRGGBB）
+ * @param brightness: 亮度 0~255，255 保持原始颜色分量
  */
 void neopixel_set_color_brightness(uint8_t num, uint32_t color, uint8_t brightness)
 {

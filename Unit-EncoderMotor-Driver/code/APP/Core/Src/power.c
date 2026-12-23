@@ -23,7 +23,7 @@ uint8_t iwdg_is_enabled(void)
 
     // 检查预分频和重装载值是否非默认值
     if ((IWDG->PR == 0) && (IWDG->RLR == 0xFFF)) {
-        return 0;  // 未配置过IWDG
+        return 0;  // 预分频和重载寄存器仍为复位值
     }
     return 1;
 }
@@ -78,7 +78,7 @@ static uint8_t Reset_AllPeriph(void)
     EXTI->EXTICR[2] = 0;
     EXTI->EXTICR[3] = 0;
 
-    /* Set CFGR2 register to reset value: clear SRAM parity error flag */
+    /* Clear the SRAM parity error flag in CFGR2 */
     SYSCFG->CFGR2 |= (uint32_t)SYSCFG_CFGR2_SRAM_PE;
     status |= HAL_RCC_DeInit();
     __HAL_SYSCFG_CLEAR_FLAG();
@@ -107,10 +107,10 @@ void Jump_Bootloader(void)
         }
 
         SCB->VTOR = BOOTLOADER_ADDRESS;
-        /* Jump to user application */
+        /* Read the bootloader reset vector. */
         JumpAddress      = *(__IO uint32_t*)(BOOTLOADER_ADDRESS + 4);
         JumpToBootloader = (pFunction)JumpAddress;
-        /* Initialize user application's Stack Pointer */
+        /* Load the initial MSP from the bootloader vector table. */
         __set_MSP(*(__IO uint32_t*)BOOTLOADER_ADDRESS);
         JumpToBootloader();
     }

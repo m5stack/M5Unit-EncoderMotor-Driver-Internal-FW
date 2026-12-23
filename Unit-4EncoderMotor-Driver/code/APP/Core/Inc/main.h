@@ -59,8 +59,8 @@ extern "C" {
 /* USER CODE BEGIN ET */
 typedef union {
     struct {
-        uint8_t flash_err : 1;  // flash设置错误
-        uint8_t adc_setup : 1;  // flash设置错误
+        uint8_t flash_err : 1;  // Flash 配置读取或写入失败
+        uint8_t adc_setup : 1;  // ADC 校准或 DMA 采样启动失败
         uint8_t rsvd : 6;       // 保留位
     } flags;
     uint8_t value;  // 整体访问接口
@@ -69,7 +69,7 @@ typedef union {
 typedef struct {
     volatile uint8_t rgb_update : 1;
     volatile uint8_t flash_config_update : 1;     // flash配置更新
-    volatile uint8_t encoder_abmode_update : 1;   // 电机ab模式配置更新
+    volatile uint8_t encoder_abmode_update : 1;   // 编码器 AB/BA 模式或上拉配置改变，写回配置后重启
     volatile uint8_t i2c_addr_config_update : 1;  // i2c地址配置更新
     volatile uint8_t jump_to_bootloader : 1;      // 跳转到bootloader
     volatile uint8_t rgb_busy : 1;
@@ -155,7 +155,7 @@ uint32_t micros(void);
 #define MCU_ENC_M4A_EXTI_IRQn EXTI4_15_IRQn
 
 /* USER CODE BEGIN Private defines */
-#define FIRMWARE_VERSION 0x01
+#define FIRMWARE_VERSION 0x02
 #define I2C_ADDRESS      0x24
 #define FLASH_DATA_SIZE  8
 
@@ -184,10 +184,10 @@ uint32_t micros(void);
 #define I2C_RX_MOTOR4_CONFIG_ADDR 0x80
 #define I2C_RX_MOTOR_CONFIG_COUNT 13
 
-#define I2C_RX_SYSTEM_SETTINGS_BASE 0xD0
-#define I2C_RX_SOFT_START_AND_STOP  0xD1
-// #define I2C_RX_SYSTEM_SETTINGS_LIMIT        0xD2
-#define I2C_RX_SYSTEM_SETTINGS_LIMIT 0xD1
+#define I2C_RX_SYSTEM_SETTINGS_BASE  0xD0
+#define I2C_RX_SOFT_START_AND_STOP   0xD1
+#define I2C_RX_ENCODER_PULLUP        0xD2
+#define I2C_RX_SYSTEM_SETTINGS_LIMIT 0xD2
 #define I2C_TX_UID_VALUE_ADDR        0xE0
 #define I2C_TX_UID_VALUE_MAX_ADDR    0xEB
 #define I2C_RX_RGB_SETTINGS_BASE     0xC0

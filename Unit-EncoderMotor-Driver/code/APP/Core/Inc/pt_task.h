@@ -25,4 +25,4 @@ void main_scheduler(struct pt *pt);
 }
 #endif
 
-#endif /* __I2C_H__ */
+#endif /* __PT_TASK_H__ */

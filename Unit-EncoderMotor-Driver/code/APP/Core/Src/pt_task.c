@@ -185,7 +185,7 @@ PT_THREAD(flash_config_setter(struct pt *pt))
 
         __enable_irq();  // 打开所有中断
 
-        if (g_events.encoder_abmode_update == 1) {  // 如果ab模式切换，直接重启系统
+        if (g_events.encoder_abmode_update == 1) {  // AB/BA 模式或上拉配置改变后重启，使 GPIO 配置生效
             g_events.encoder_abmode_update = 0;
             HAL_NVIC_SystemReset();
         }
@@ -273,7 +273,7 @@ static PT_THREAD(adc_to_voltage_handle(struct pt *pt))
 
             float raw_current = adc_data.vout_diff / 0.5f;
 
-            // 带抗饱和处理的低通滤波
+            // 根据电流变化幅度选择低通滤波系数
             float delta = fabsf(raw_current - filtered_current);
             float adaptive_alpha;
 
@@ -440,7 +440,7 @@ void main_scheduler(struct pt *pt)
 {
     PT_BEGIN(pt);
     while (1) {
-        // 按优先级顺序调度
+        // 按下列顺序轮询各协作式任务
         PT_SCHEDULE(stm_feed_wdt_handle(&stm_feed_wdt_handle_pt));
         PT_SCHEDULE(pos_loop_handle(&pos_loop_handle_pt));
         PT_SCHEDULE(speed_loop_handle(&speed_loop_handle_pt));

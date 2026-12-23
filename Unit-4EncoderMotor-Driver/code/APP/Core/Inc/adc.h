@@ -44,13 +44,17 @@ extern ADC_HandleTypeDef hadc;
 #define FILTER_WINDOW         10
 #define MEDIAN_WINDOW         5
 #define INA_REF_CAL_TIMES     100
-#define ADC_INA_CHANNEL_INDEX 1
+
+/* DMA scan order: PB0 (IN8), PB1 (IN9), VREFINT. */
+#define ADC_VM_CHANNEL_INDEX      0U
+#define ADC_INA_CHANNEL_INDEX     1U
+#define ADC_VREFINT_CHANNEL_INDEX 2U
 
 typedef struct {
-    uint32_t uiAdcValueBuf[ADC_CHANNEL_NUMS];           // 256-sample averages used by application/I2C
+    uint32_t uiAdcValueBuf[ADC_CHANNEL_NUMS];           // VM and VREFINT: filtered; INA: block average
     uint16_t mirrorAdcValueBuf[ADC_DMA_BUFFER_LENGTH];  // Raw interleaved ADC DMA buffer
     uint16_t averagedAdcValueBuf[ADC_CHANNEL_NUMS];     // Completed 256-sample averages
-    uint16_t adc_ina_raw;                               // Latest raw ADC count of ADC_INA
+    uint16_t adc_ina_raw;                               // Last INA sample of the completed DMA half-buffer
     uint8_t adc_average_ready;
     float vout;
     float vout_diff;
